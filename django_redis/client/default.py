@@ -250,6 +250,11 @@ class DefaultClient(
         if timeout is DEFAULT_TIMEOUT:
             timeout = self._backend.default_timeout
 
+        if timeout is not None:
+            # Convert to milliseconds once, before the failover loop below:
+            # retrying must not convert an already converted timeout again.
+            timeout = int(timeout * 1000)
+
         original_client = client
         tried: list[int] = []
         while True:
@@ -257,21 +262,17 @@ class DefaultClient(
                 if client is None:
                     client, index = self.get_client_with_index(write=True, tried=tried)
 
-                if timeout is not None:
-                    # Convert to milliseconds
-                    timeout = int(timeout * 1000)
+                if timeout is not None and timeout <= 0:
+                    if nx:
+                        # Using negative timeouts when nx is True should
+                        # not expire (in our case delete) the value if it exists.
+                        # Obviously expire not existent value is noop.
+                        return not self.has_key(key, version=version, client=client)
 
-                    if timeout <= 0:
-                        if nx:
-                            # Using negative timeouts when nx is True should
-                            # not expire (in our case delete) the value if it exists.
-                            # Obviously expire not existent value is noop.
-                            return not self.has_key(key, version=version, client=client)
-
-                        # redis doesn't support negative timeouts in ex flags
-                        # so it seems that it's better to just delete the key
-                        # than to set it and than expire in a pipeline
-                        return bool(self.delete(key, client=client, version=version))
+                    # redis doesn't support negative timeouts in ex flags
+                    # so it seems that it's better to just delete the key
+                    # than to set it and than expire in a pipeline
+                    return bool(self.delete(key, client=client, version=version))
 
                 return bool(client.set(nkey, nvalue, nx=nx, px=timeout, xx=xx))
             except _main_exceptions as e:

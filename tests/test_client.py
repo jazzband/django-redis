@@ -6,6 +6,7 @@ from unittest.mock import Mock, call, patch
 import pytest
 from django.core.cache import DEFAULT_CACHE_ALIAS
 from django.test import override_settings
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from django_redis.client import DefaultClient, ShardClient
 
@@ -211,3 +212,27 @@ class TestShardClient:
         client.delete_pattern(pattern="foo*")
 
         connection.delete.assert_called_once_with(*connection.scan_iter.return_value)
+
+
+class TestClientSet:
+    def test_failover_retry_keeps_requested_timeout(
+        self,
+        cache: RedisCache,
+        mocker: MockerFixture,
+    ):
+        if type(cache.client) is not DefaultClient:
+            pytest.skip("the failover retry lives in the default client")
+
+        client = cache.client
+
+        primary = Mock()
+        primary.set.side_effect = RedisConnectionError("primary is down")
+        replica = Mock()
+
+        mocker.patch.object(client, "_server", ["primary", "replica"])
+        mocker.patch.object(client, "_clients", [primary, replica])
+        mocker.patch.object(client, "_replica_read_only", False)
+
+        assert cache.set("key", "value", timeout=30) is True
+        assert primary.set.call_args.kwargs["px"] == 30_000
+        assert replica.set.call_args.kwargs["px"] == 30_000
