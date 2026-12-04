@@ -1,0 +1,1 @@
+``IGNORE_EXCEPTIONS`` now also covers ``ttl``, ``pttl``, ``persist``, ``expire``, ``pexpire``, ``expire_at``, ``pexpire_at``, ``touch`` and the set, hash and sorted-set methods, which raised the redis connection error instead.

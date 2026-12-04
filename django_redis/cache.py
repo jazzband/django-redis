@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.cache.backends.base import BaseCache
 from django.utils.module_loading import import_string
 
+from django_redis.client.default import _main_exceptions
 from django_redis.exceptions import ConnectionInterrupted
 
 if sys.version_info < (3, 13):
@@ -46,13 +47,17 @@ def omit_exception(
     def _decorator(self, *args, **kwargs):
         try:
             return method(self, *args, **kwargs)
-        except ConnectionInterrupted as e:
+        # Not every client method wraps redis errors in ConnectionInterrupted
+        # (ttl, expire, persist, touch, set and hash commands, ...).
+        except (ConnectionInterrupted, *_main_exceptions) as e:
             if self._ignore_exceptions:
                 if self._log_ignored_exceptions:
                     self.logger.exception("Exception ignored")
 
                 return return_value
-            raise e.__cause__  # type: ignore[misc] # noqa: B904
+            if isinstance(e, ConnectionInterrupted):
+                raise e.__cause__  # type: ignore[misc] # noqa: B904
+            raise
 
     return _decorator
 

@@ -60,6 +60,44 @@ def test_get_django_omit_exceptions(
     )
 
 
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("ttl", ("key",)),
+        ("pttl", ("key",)),
+        ("persist", ("key",)),
+        ("expire", ("key", 10)),
+        ("pexpire", ("key", 10_000)),
+        ("expire_at", ("key", 2_000_000_000)),
+        ("pexpire_at", ("key", 2_000_000_000_000)),
+        ("touch", ("key", 10)),
+        ("sadd", ("key", "member")),
+        ("smembers", ("key",)),
+        ("hset", ("key", "field", "value")),
+        ("hlen", ("key",)),
+        ("zadd", ("key", {"member": 1})),
+        ("zcard", ("key",)),
+    ],
+)
+def test_omit_exceptions_without_connection_interrupted(
+    ignore_exceptions_cache: RedisCache,
+    method: str,
+    args: tuple,
+):
+    if isinstance(ignore_exceptions_cache.client, ShardClient) and method[0] in "hz":
+        pytest.skip("ShardClient doesn't support hash and sorted set commands")
+    assert getattr(ignore_exceptions_cache, method)(*args) is None
+
+
+def test_omit_exceptions_disabled_reraises_redis_error(settings):
+    caches_setting = copy.deepcopy(settings.CACHES)
+    caches_setting["doesnotexist"]["OPTIONS"]["IGNORE_EXCEPTIONS"] = False
+    settings.CACHES = caches_setting
+    cache = cast("RedisCache", caches["doesnotexist"])
+    with pytest.raises(RedisConnectionError):
+        cache.ttl("key")
+
+
 def test_get_django_omit_exceptions_priority_1(settings):
     caches_setting = copy.deepcopy(settings.CACHES)
     caches_setting["doesnotexist"]["OPTIONS"]["IGNORE_EXCEPTIONS"] = True
