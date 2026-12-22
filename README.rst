@@ -455,6 +455,12 @@ replacement.
     with cache.lock("somekey"):
         do_some_thing()
 
+.. note::
+
+   The lock implementation is provided by ``redis-py``. It does not resolve
+   deadlocks for you, and you are responsible for ensuring that multiple
+   clients coordinate correctly.
+
 Scan & Delete keys in bulk
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
