@@ -355,6 +355,7 @@ class TestDjangoRedisCache:
         cache.incr("num")
         res = cache.get("num")
         assert res == 9223372036854775808
+        assert cache.ttl("num") is None
 
         cache.incr("num", 2)
         res = cache.get("num")
@@ -373,6 +374,17 @@ class TestDjangoRedisCache:
         with pytest.raises(ValueError):
             # key does not exist
             cache.incr("numnum")
+
+    def test_incr_cached_none(self, cache: RedisCache):
+        if isinstance(cache.client, herd.HerdClient):
+            pytest.skip("HerdClient doesn't support incr")
+
+        cache.set("num", None, timeout=60)
+
+        with pytest.raises(TypeError):
+            cache.incr("num")
+
+        assert cache.get("num", object()) is None
 
     def test_incr_ignore_check(self, cache: RedisCache):
         if isinstance(cache.client, ShardClient):
