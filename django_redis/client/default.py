@@ -706,12 +706,17 @@ class DefaultClient(
                 # try to keep TTL of key
                 timeout = self.ttl(key, version=version, client=client)
 
-                # returns -2 if the key does not exist
-                # means, that key have expired
-                if timeout == -2:
+                missing = object()
+                current = self.get(
+                    key,
+                    default=missing,
+                    version=version,
+                    client=client,
+                )
+                if current is missing:
                     error_message = f"Key '{key!r}' not found"
                     raise ValueError(error_message) from e
-                value = self.get(key, version=version, client=client) + delta
+                value = current + delta
                 self.set(key, value, version=version, timeout=timeout, client=client)
         except _main_exceptions as e:
             raise ConnectionInterrupted(connection=client) from e

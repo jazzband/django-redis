@@ -5,7 +5,9 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 from django.core.cache import DEFAULT_CACHE_ALIAS
+from django.core.cache.backends.base import BaseCache
 from django.test import override_settings
+from redis.exceptions import ResponseError
 
 from django_redis.client import DefaultClient, ShardClient
 
@@ -74,6 +76,55 @@ class TestClientClose:
 
 
 class TestDefaultClient:
+    @pytest.mark.parametrize(
+        "exists",
+        [
+            pytest.param(False, id="missing-key"),
+            pytest.param(True, id="expired-after-ttl"),
+        ],
+    )
+    def test_incr_response_error(self, exists):
+        with patch.object(DefaultClient, "__init__", return_value=None):
+            client = DefaultClient()
+        client._backend = BaseCache({})
+        redis = Mock()
+        redis.eval.side_effect = ResponseError("increment or decrement would overflow")
+        redis.exists.return_value = exists
+        redis.ttl.return_value = 60
+        redis.get.return_value = None
+
+        with pytest.raises(ValueError, match="not found") as exc:
+            client.incr("num", client=redis)
+        assert exc.value.__cause__ is redis.eval.side_effect
+        redis.set.assert_not_called()
+        redis.delete.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("ttl", "expected_px"),
+        [
+            pytest.param(60, 60_000, id="with-expiration"),
+            pytest.param(-1, None, id="without-expiration"),
+        ],
+    )
+    def test_incr_response_error_preserves_ttl(self, ttl, expected_px):
+        with patch.object(DefaultClient, "__init__", return_value=None):
+            client = DefaultClient()
+        client._backend = BaseCache({})
+        redis = Mock()
+        redis.eval.side_effect = ResponseError("increment or decrement would overflow")
+        redis.exists.return_value = 1
+        redis.ttl.return_value = ttl
+        redis.get.return_value = b"9223372036854775807"
+
+        assert client.incr("num", client=redis) == 9223372036854775808
+        redis.set.assert_called_once_with(
+            ":1:num",
+            9223372036854775808,
+            nx=False,
+            px=expected_px,
+            xx=False,
+        )
+
     @patch("test_client.DefaultClient.get_client")
     @patch("test_client.DefaultClient.__init__", return_value=None)
     def test_delete_pattern_calls_get_client_given_no_client(
