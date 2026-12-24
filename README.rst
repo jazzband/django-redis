@@ -916,12 +916,19 @@ msgpack library):
 Pluggable Redis client
 ~~~~~~~~~~~~~~~~~~~~~~
 
-django-redis uses the Redis client ``redis.client.StrictClient`` by default. It
+django-redis uses the Redis client ``redis.client.Redis`` by default. It
 is possible to use an alternative client.
 
 You can customize the client used by setting ``REDIS_CLIENT_CLASS`` in the
 ``CACHES`` setting. Optionally, you can provide arguments to this class by
 setting ``REDIS_CLIENT_KWARGS``.
+
+``REDIS_CLIENT_CLASS`` should not be confused with ``CLIENT_CLASS``.
+``CLIENT_CLASS`` selects the django-redis client that implements the cache
+behaviour (for example ``django_redis.client.DefaultClient``, ``ShardClient``,
+``HerdClient`` or ``SentinelClient``), while ``REDIS_CLIENT_CLASS`` selects
+the underlying redis-py client class that django-redis instantiates for each
+connection. The two options are independent and can be set together.
 
 .. code-block:: python
 

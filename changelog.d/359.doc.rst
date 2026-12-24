@@ -1,0 +1,1 @@
+Documented the difference between ``CLIENT_CLASS`` and ``REDIS_CLIENT_CLASS``.
