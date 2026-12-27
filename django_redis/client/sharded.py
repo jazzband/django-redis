@@ -576,13 +576,15 @@ class ShardClient(DefaultClient):
         if itersize:
             kwargs["count"] = itersize
 
-        keys: list[KeyT] = []
-        for connection in self._serverdict.values():
-            keys.extend(key for key in connection.scan_iter(**kwargs))
+        # Finish all scans before deleting anything, keeping each shard's keys separate.
+        keys_by_shard = [
+            (connection, list(connection.scan_iter(**kwargs)))
+            for connection in self._serverdict.values()
+        ]
 
         res = 0
-        if keys:
-            for connection in self._serverdict.values():
+        for connection, keys in keys_by_shard:
+            if keys:
                 res += connection.delete(*keys)
         return res
 

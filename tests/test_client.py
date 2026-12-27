@@ -195,7 +195,7 @@ class TestShardClient:
 
     @patch("test_client.DefaultClient.make_pattern")
     @patch("test_client.ShardClient.__init__", return_value=None)
-    def test_delete_pattern_calls_delete_for_given_keys(
+    def test_delete_pattern_deletes_only_keys_found_on_each_shard(
         self,
         init_mock,
         make_pattern_mock,
@@ -203,11 +203,17 @@ class TestShardClient:
         client = ShardClient()
         client._backend = Mock()
         client._backend.key_prefix = ""
-        connection = Mock()
-        connection.scan_iter.return_value = [Mock(), Mock()]
-        connection.delete.return_value = 0
-        client._serverdict = {"test": connection}
+        first, second, empty = Mock(), Mock(), Mock()
+        first.scan_iter.return_value = [b"foo1", b"foo2"]
+        second.scan_iter.return_value = [b"foo3"]
+        empty.scan_iter.return_value = []
+        first.delete.return_value = 2
+        second.delete.return_value = 1
+        empty.delete.return_value = 0
+        client._serverdict = {"first": first, "second": second, "empty": empty}
 
-        client.delete_pattern(pattern="foo*")
+        assert client.delete_pattern(pattern="foo*") == 3
 
-        connection.delete.assert_called_once_with(*connection.scan_iter.return_value)
+        first.delete.assert_called_once_with(b"foo1", b"foo2")
+        second.delete.assert_called_once_with(b"foo3")
+        empty.delete.assert_not_called()
